@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Data & Artifacts (大きいため Git に含めない)
+data/
+outputs/
+*.csv
+*.zip
+*.npy
+*.pt
+*.pth
+*.png
+
+# OS / IDE
+.DS_Store
+.vscode/
+.idea/
