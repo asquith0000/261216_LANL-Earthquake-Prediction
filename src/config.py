@@ -8,16 +8,27 @@ OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
 
 def detect_data_dir() -> Path:
-    """実行環境（Kaggle / Colab / Local）に応じてデータディレクトリを自動判別する"""
+    """実行環境（Kaggle / Colab / Local）に応じて train.csv があるディレクトリを自動判別する"""
+    env_dir = os.environ.get("LANL_DATA_DIR", "").strip()
     candidates = [
-        Path(os.environ.get("LANL_DATA_DIR", "")),
         Path("/kaggle/input/LANL-Earthquake-Prediction"),
+        Path("/kaggle/input/competitions/LANL-Earthquake-Prediction"),
         Path("/content/drive/MyDrive/lanl_earthquake/data"),
         ROOT_DIR / "data",
     ]
+    if env_dir:
+        candidates.insert(0, Path(env_dir))
+
     for p in candidates:
-        if str(p) and p.exists():
+        if (p / "train.csv").exists():
             return p
+
+    # Kaggle のマウントパスが異なる場合に備えて /kaggle/input 以下を自動探索
+    kaggle_input = Path("/kaggle/input")
+    if kaggle_input.exists():
+        for found in kaggle_input.rglob("train.csv"):
+            return found.parent
+
     return ROOT_DIR / "data"
 
 
