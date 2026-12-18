@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 REPO_URL = "https://github.com/asquith0000/261216_LANL-Earthquake-Prediction.git"
-REPO_DIR = Path("/kaggle/working/repo")
+REPO_DIR = Path("/tmp/repo")
 WORK_DIR = Path("/kaggle/working")
 
 # 実行したいコマンド一覧（ここを変えて kaggle kernels push するだけ！）

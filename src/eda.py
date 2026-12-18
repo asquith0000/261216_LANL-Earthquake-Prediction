@@ -25,23 +25,31 @@ def main():
 
     fig, axes = plt.subplots(2, 1, figsize=(14, 7))
 
-    # 上: 1,500万点（最初の地震発生を含む全体像）を100点おきに表示
+    # 上: 1,500万点（最初の地震発生を含む全体像）を100点おきに表示（横軸: ×10^5 点）
     sub = df.iloc[::100]
+    x_top = sub.index.values / 1e5
     ax1 = axes[0]
-    ax1.plot(sub.index, sub["acoustic_data"], color="tab:blue", alpha=0.75, linewidth=0.7)
+    l1 = ax1.plot(x_top, sub["acoustic_data"], color="tab:blue", alpha=0.75, linewidth=0.7, label="Acoustic Signal (Left Axis)")
+    ax1.set_xlabel("Sample Index (× 1e5 points)")
     ax1.set_ylabel("Acoustic Signal", color="tab:blue")
-    ax1.set_title("First 15,000,000 points (~1 full earthquake cycle)")
+    ax1.set_title("First 150 × 1e5 points (~1 full earthquake cycle)")
+    ax1.axvspan(0, 1.5, color="gold", alpha=0.35, label="Zoomed Range Below (0 ~ 1.5 × 1e5)")
     ax1.grid(True, alpha=0.3)
 
     ax2 = ax1.twinx()
-    ax2.plot(sub.index, sub["time_to_failure"], color="crimson", linewidth=2)
+    l2 = ax2.plot(x_top, sub["time_to_failure"], color="crimson", linewidth=2, label="GT: Time to Failure [sec] (Right Axis)")
     ax2.set_ylabel("GT: Time to Failure (sec)", color="crimson")
+    ax2.set_ylim(-0.5, 12.5)
 
-    # 下: 1サンプル分（150,000点）の生波形
+    lines = l1 + l2
+    ax1.legend(lines, [l.get_label() for l in lines], loc="upper right", fontsize=9)
+
+    # 下: 1サンプル分（1.5 × 10^5 点）の生波形（横軸を ×10^5 点で統一）
     seg = df.iloc[:150_000]
-    axes[1].plot(seg["acoustic_data"].values, color="tab:blue", linewidth=0.5)
-    axes[1].set_title(f"1 Segment = 150,000 points (GT at end: {seg['time_to_failure'].iloc[-1]:.3f} sec)")
-    axes[1].set_xlabel("Sample index (0 ~ 150,000)")
+    x_bot = np.arange(len(seg)) / 1e5
+    axes[1].plot(x_bot, seg["acoustic_data"].values, color="tab:blue", linewidth=0.5)
+    axes[1].set_title(f"1 Segment = 1.5 × 1e5 points (GT at end: {seg['time_to_failure'].iloc[-1]:.3f} sec)")
+    axes[1].set_xlabel("Sample Index (× 1e5 points)")
     axes[1].set_ylabel("Acoustic Signal")
     axes[1].grid(True, alpha=0.3)
 
