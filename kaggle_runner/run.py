@@ -14,7 +14,9 @@ COMMANDS = [
 if REPO_DIR.exists():
     shutil.rmtree(REPO_DIR)
 
-subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(REPO_DIR)], check=True)
+print(f">>> Cloning {REPO_URL} ...", flush=True)
+subprocess.run(["git", "clone", "--depth", "1", REPO_URL, str(REPO_DIR)], check=True, timeout=60)
+print(">>> Clone complete!", flush=True)
 
 for cmd in COMMANDS:
     print(f"\n>>> Running: {' '.join(cmd)}", flush=True)
