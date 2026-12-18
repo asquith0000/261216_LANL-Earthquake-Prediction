@@ -1,0 +1,15 @@
+{
+  "id": "asquith0000/lanl-earthquake-runner",
+  "title": "LANL Earthquake Runner",
+  "code_file": "run.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": "true",
+  "enable_gpu": "true",
+  "enable_internet": "true",
+  "competition_sources": [
+    "LANL-Earthquake-Prediction"
+  ],
+  "dataset_sources": [],
+  "kernel_sources": []
+}
