@@ -23,44 +23,65 @@ def main():
         dtype={"acoustic_data": np.int16, "time_to_failure": np.float32},
     )
 
-    fig, axes = plt.subplots(2, 2, figsize=(18, 8))
+    # 最初の破壊（time_to_failure がジャンプする瞬間）のインデックスを自動検出
+    ttf_vals = df["time_to_failure"].values
+    fail_idx = int(np.argmax(np.diff(ttf_vals) > 1.0))
+    print(f"Detected failure index: {fail_idx} ({fail_idx / 1e5:.2f} × 1e5)")
+
+    seg_len = 150_000
+    # 5か所の拡大区間 (start_idx, ラベル, ハイライト色)
+    windows = [
+        (0,                              "#1: Start (Before Failure)",       "gold"),
+        (max(0, fail_idx - 1_250_000),   "#2: Pre-Failure (Foreshock Area)", "orange"),
+        (max(0, fail_idx - seg_len // 2),"#3: Failure Moment (Jump!)",       "red"),
+        (fail_idx + 1_500_000,           "#4: Post-Failure (Quiet)",         "limegreen"),
+        (13_000_000,                     "#5: Later Recovery Cycle",         "violet"),
+    ]
+
+    fig, axes = plt.subplots(6, 2, figsize=(18, 21))
 
     sub = df.iloc[::100]
     x_top = sub.index.values / 1e5
-    seg = df.iloc[:150_000]
-    x_bot = np.arange(len(seg)) / 1e5
 
-    def plot_panel(ax, x, sig, ttf, title, use_symlog=False, highlight_zoom=False):
+    def plot_panel(ax, x, sig, ttf, title, use_symlog=False, spans=None):
         l1 = ax.plot(x, sig, color="tab:blue", alpha=0.75, linewidth=0.6, label="Acoustic Signal (Left)")
         if use_symlog:
             ax.set_yscale("symlog", linthresh=10.0)
             ax.set_ylabel("Acoustic Signal (symlog)", color="tab:blue")
         else:
             ax.set_ylabel("Acoustic Signal (linear)", color="tab:blue")
-        if highlight_zoom:
-            ax.axvspan(0, 1.5, color="gold", alpha=0.35, label="Zoomed Range (0~1.5)")
+        if spans:
+            for s, lbl, col in spans:
+                ax.axvspan(s / 1e5, (s + seg_len) / 1e5, color=col, alpha=0.4)
+                ax.text(s / 1e5, ax.get_ylim()[1] if not use_symlog else 800,
+                        lbl.split(":")[0], color="black", fontsize=8, fontweight="bold",
+                        bbox=dict(boxstyle="round,pad=0.15", facecolor=col, alpha=0.7))
         ax.set_xlabel("Sample Index (× 1e5 points)")
         ax.set_title(title)
         ax.grid(True, alpha=0.3)
 
         ax_r = ax.twinx()
-        l2 = ax_r.plot(x, ttf, color="crimson", linewidth=2, label="GT: Time to Failure [sec] (Right)")
+        l2 = ax_r.plot(x, ttf, color="crimson", linewidth=1.8, label="GT: Time to Failure [sec] (Right)")
         ax_r.set_ylabel("GT: Time to Failure (sec)", color="crimson")
 
         lines = l1 + l2
         ax.legend(lines, [l.get_label() for l in lines], loc="upper right", fontsize=8)
 
-    # 上段: 全体 (150 × 1e5 点) — 左: リニア / 右: 対数 (symlog)
+    # 1行目: 全体 (150 × 1e5 点) — 左: リニア / 右: symlog（5か所の位置をハイライト）
     plot_panel(axes[0, 0], x_top, sub["acoustic_data"], sub["time_to_failure"],
-               "Full 150 × 1e5 points (Linear)", use_symlog=False, highlight_zoom=True)
+               "Full 150 × 1e5 points (Linear) — 5 Zoomed Regions Marked", use_symlog=False, spans=windows)
     plot_panel(axes[0, 1], x_top, sub["acoustic_data"], sub["time_to_failure"],
-               "Full 150 × 1e5 points (Symlog Y-axis)", use_symlog=True, highlight_zoom=True)
+               "Full 150 × 1e5 points (Symlog Y-axis) — 5 Zoomed Regions Marked", use_symlog=True, spans=windows)
 
-    # 下段: 1セグメント拡大 (1.5 × 1e5 点) — 左: リニア / 右: 対数 (symlog) + 両方に GT 付き
-    plot_panel(axes[1, 0], x_bot, seg["acoustic_data"].values, seg["time_to_failure"].values,
-               "1 Segment = 1.5 × 1e5 points (Linear + GT)", use_symlog=False)
-    plot_panel(axes[1, 1], x_bot, seg["acoustic_data"].values, seg["time_to_failure"].values,
-               "1 Segment = 1.5 × 1e5 points (Symlog + GT)", use_symlog=True)
+    # 2〜6行目: 5か所の拡大 (各 1.5 × 1e5 点) — 左: リニア / 右: symlog
+    for row_idx, (start, label, _) in enumerate(windows, start=1):
+        seg = df.iloc[start:start + seg_len]
+        x_seg = seg.index.values / 1e5
+        s_range = f"{start / 1e5:.2f}~{(start + seg_len) / 1e5:.2f} × 1e5"
+        plot_panel(axes[row_idx, 0], x_seg, seg["acoustic_data"].values, seg["time_to_failure"].values,
+                   f"{label} [{s_range}] (Linear + GT)", use_symlog=False)
+        plot_panel(axes[row_idx, 1], x_seg, seg["acoustic_data"].values, seg["time_to_failure"].values,
+                   f"{label} [{s_range}] (Symlog + GT)", use_symlog=True)
 
     plt.tight_layout()
     out_path = OUTPUT_DIR / "eda_waveform.png"
