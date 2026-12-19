@@ -8,7 +8,8 @@ WORK_DIR = Path("/kaggle/working")
 
 # 実行したいコマンド一覧（ここを変えて kaggle kernels push するだけ！）
 COMMANDS = [
-    ["python", "src/eda.py"],
+    ["python", "src/train.py", "--epochs", "40", "--batch-size", "64", "--lr", "3e-4", "--train-stride", "50000"],
+    ["python", "src/predict.py"],
 ]
 
 if REPO_DIR.exists():

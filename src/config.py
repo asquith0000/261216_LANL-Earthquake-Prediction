@@ -35,7 +35,8 @@ def detect_data_dir() -> Path:
 DATA_DIR = detect_data_dir()
 
 # LANL 固有の定数
+FS = 4_000_000.0        # サンプリング周波数 4 MHz
 SEGMENT_LEN = 150_000   # テストデータ1ファイルあたりの生波形点数
 NUM_STEPS = 150         # 1D-CNN に入力する時間ステップ数 (1ステップ = 1,000点)
-IN_CHANNELS = 7         # 各ステップの統計チャンネル数
+IN_CHANNELS = 12        # Raw(4) + Low <50kHz(4) + Mid 50-300kHz(4) = 12ch
 SEED = 42

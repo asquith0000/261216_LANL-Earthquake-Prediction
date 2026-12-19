@@ -24,12 +24,14 @@ def seed_everything(seed: int = SEED):
 
 
 def parse_args():
-    p = argparse.ArgumentParser(description="Train LANL Earthquake Prediction 1D-CNN")
+    p = argparse.ArgumentParser(description="Train LANL Earthquake Prediction Multi-Scale 1D-CNN (exp002)")
     p.add_argument("--data-dir", type=Path, default=DATA_DIR)
-    p.add_argument("--epochs", type=int, default=30)
+    p.add_argument("--epochs", type=int, default=40)
     p.add_argument("--batch-size", type=int, default=64)
-    p.add_argument("--lr", type=float, default=1e-3)
-    p.add_argument("--stride", type=int, default=SEGMENT_LEN, help="切り出しストライド（小さくするとデータ増強）")
+    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--weight-decay", type=float, default=1e-2)
+    p.add_argument("--dropout", type=float, default=0.3)
+    p.add_argument("--train-stride", type=int, default=50_000, help="学習データの切り出しストライド（50,000で3倍増強）")
     p.add_argument("--val-ratio", type=float, default=0.2, help="検証に使う地震イベントの割合")
     p.add_argument("--smoke-test", action="store_true", help="ダミーデータで手元動作確認のみ行う")
     return p.parse_args()
@@ -39,25 +41,35 @@ def main():
     args = parse_args()
     seed_everything(SEED)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    print(f"Device: {device} | Smoke test: {args.smoke_test}")
+    print(f"Device: {device} | Smoke test: {args.smoke_test} | lr={args.lr} | train_stride={args.train_stride}", flush=True)
 
     if args.smoke_test:
         X, y, eq_ids = make_smoke_test_data(num_samples=200)
         args.epochs = min(args.epochs, 5)
+        unique_eqs = np.unique(eq_ids)
+        val_eqs = unique_eqs[-max(1, int(len(unique_eqs) * args.val_ratio)):]
+        val_mask = np.isin(eq_ids, val_eqs)
+        X_train, y_train = X[~val_mask], y[~val_mask]
+        X_val, y_val = X[val_mask], y[val_mask]
     else:
         sig, ttf = load_train_arrays(args.data_dir)
-        X, y, eq_ids = build_segments(sig, ttf, step_stride=args.stride)
+        # まず重複なし (150,000) で全地震イベント数を把握し、Train/Val の地震 ID を決める
+        jump_positions = np.where(np.diff(ttf) > 1.0)[0]
+        n_eqs = len(jump_positions) + 1
+        n_val_eqs = max(1, int(n_eqs * args.val_ratio))
+        val_eqs = np.arange(n_eqs - n_val_eqs, n_eqs)
+        unique_eqs = np.arange(n_eqs)
 
-    # 地震イベント単位で Train / Val 分割（時系列リーク防止）
-    unique_eqs = np.unique(eq_ids)
-    n_val_eqs = max(1, int(len(unique_eqs) * args.val_ratio))
-    val_eqs = unique_eqs[-n_val_eqs:]
-    val_mask = np.isin(eq_ids, val_eqs)
-    train_mask = ~val_mask
+        # Train は train_stride (50,000) で3倍増強、Val は本番と同じ重複なし (150,000) で厳密評価
+        X_all_tr, y_all_tr, eq_tr = build_segments(sig, ttf, step_stride=args.train_stride)
+        tr_mask = ~np.isin(eq_tr, val_eqs)
+        X_train, y_train = X_all_tr[tr_mask], y_all_tr[tr_mask]
 
-    X_train, y_train = X[train_mask], y[train_mask]
-    X_val, y_val = X[val_mask], y[val_mask]
-    print(f"Total earthquakes: {len(unique_eqs)} | Train samples: {len(X_train)} | Val samples: {len(X_val)}")
+        X_all_va, y_all_va, eq_va = build_segments(sig, ttf, step_stride=SEGMENT_LEN)
+        va_mask = np.isin(eq_va, val_eqs)
+        X_val, y_val = X_all_va[va_mask], y_all_va[va_mask]
+
+    print(f"Total earthquakes: {len(unique_eqs)} | Train samples: {len(X_train)} | Val samples: {len(X_val)}", flush=True)
 
     # チャンネルごとの標準化（Train の統計量のみ使用し、推論用に保存）
     ch_mean = X_train.mean(axis=(0, 2), keepdims=True)
@@ -68,10 +80,10 @@ def main():
     train_loader = DataLoader(LANLDataset(X_train, y_train), batch_size=args.batch_size, shuffle=True)
     val_loader = DataLoader(LANLDataset(X_val, y_val), batch_size=args.batch_size * 2, shuffle=False)
 
-    model = LANLCNN1D(in_channels=IN_CHANNELS).to(device)
+    model = LANLCNN1D(in_channels=IN_CHANNELS, dropout=args.dropout).to(device)
     # 公式指標が MAE なので L1Loss を直接最適化！
     criterion = nn.L1Loss()
-    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-4)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=args.epochs)
 
     best_val_mae = float("inf")
